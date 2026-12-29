@@ -3,6 +3,9 @@
 </head><body>
 
 <h1>svgdebug</h1>
+<label><input type=checkbox id=bezier> Cubic Bézier</label>
+<button id=btnundo>undo</button>
+<span id=hint role=status></span>
 <div id=div></div>
 <textarea id=ta></textarea><br>
 <button id=btndownload>download SVG</button>
@@ -24,6 +27,10 @@ body {
 #div {
   width: 100%;
   aspect-ratio: 1;
+}
+.control {
+  fill: orange;
+  stroke: black;
 }
 #ta {
   width: 100%;
@@ -55,18 +62,45 @@ const path = svg.cr("path");
 setAttributes(path, { stroke: "black", fill: "rgba(0, 0, 0, .5)" });
 svg.appendChild(path);
 const pathd = [];
+const controls = [];
+const updateControls = () => {
+  svg.querySelectorAll(".control").forEach(dot => dot.classList.remove("control"));
+  controls.forEach(dot => dot.classList.add("control"));
+  const steps = ["Click the first control point.", "Click the second control point.", "Click the end point."];
+  hint.textContent = !bezier.checked ? "" : pathd.length ? steps[controls.length] : "Click the start point.";
+};
+bezier.onchange = () => {
+  controls.length = 0;
+  updateControls();
+};
 const showPath = () => {
+  updateControls();
   path.setAttribute("d", pathd.join(""));
   ta.value = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${svg.getAttribute("viewBox")}">${path.outerHTML}</svg>`;
 };
-const addPath = (x, y, flgmove) => {
-  if (pathd.length == 0) {
-    flgmove = true;
+const point = dot => dot.x + "," + dot.y;
+const addPath = (dot, move) => {
+  if (!pathd.length || move) {
+    pathd.push("M" + point(dot));
+  } else if (bezier.checked) {
+    controls.push(dot);
+    if (controls.length < 3) {
+      updateControls();
+      return;
+    }
+    pathd.push("C" + controls.map(point).join(" "));
+  } else {
+    pathd.push("L" + point(dot));
   }
-  pathd.push((flgmove ? "M" : "L") + x + "," + y);
+  controls.length = 0;
   showPath();
 };
 const undoPath = () => {
+  if (controls.length) {
+    controls.pop();
+    updateControls();
+    return;
+  }
   pathd.pop();
   showPath();
 };
@@ -89,14 +123,15 @@ for (let i = 0; i < dh; i++) {
     setAttributes(dot, { cx, cy, r, fill });
     svg.appendChild(dot);
     dot.onclick = (e) => {
-      const flgmove = e.metaKey;
-      addPath(dot.x, dot.y, flgmove);
+      addPath(dot, e.metaKey || e.altKey);
     };
   }
 }
 
-document.body.onkeypress = (e) => {
-  if (e.ctrlKey && e.key == "z") {
+btnundo.onclick = undoPath;
+document.body.onkeydown = (e) => {
+  if (e.target != ta && e.ctrlKey && !e.shiftKey && e.key == "z") {
+    e.preventDefault();
     undoPath();
   }
 };
